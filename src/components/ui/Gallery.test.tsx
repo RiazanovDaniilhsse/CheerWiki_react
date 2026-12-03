@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { Gallery, GalleryItem } from "./Gallery";
+import { Gallery, type GalleryItem } from "./Gallery";
 
 const items: GalleryItem[] = [
   { type: "image", src: "/img1.jpg" },
