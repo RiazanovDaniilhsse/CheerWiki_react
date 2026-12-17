@@ -173,6 +173,9 @@ export const ElementPage = () => {
             }}
             onCancel={() => setConfirmOpen(false)}
           />
+          <Link to={`/edit/${element.id}`}>
+            <Button variant="ghost">Редактировать</Button>
+          </Link>
         </div>
       </div>
     </section>

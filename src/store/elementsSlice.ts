@@ -95,8 +95,26 @@ const elementsSlice = createSlice({
       .addCase(fetchElementById.rejected, (state, action) => {
         state.status = "failed";
         state.error = action.error.message || "Элемент не найден";
+      })
+      .addCase(updateElement.fulfilled, (state, action) => {
+        const index = state.items.findIndex(
+          (el) => el.id === action.payload.id,
+        );
+        if (index !== -1) state.items[index] = action.payload;
       });
   },
+});
+export const updateElement = createAsyncThunk<
+  CheerElement,
+  { id: string; data: Partial<CheerElement> }
+>("elements/updateElement", async ({ id, data }) => {
+  const res = await fetch(`${API_URL}/elements/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error("Ошибка обновления элемента");
+  return res.json();
 });
 
 export default elementsSlice.reducer;

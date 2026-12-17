@@ -7,7 +7,7 @@ import { CatalogPage } from "./pages/CatalogPage";
 import { ElementPage } from "./pages/ElementPage";
 import { AddElementPage } from "./pages/AddElementPage";
 import { LoginPage } from "./pages/LoginPage";
-
+import { EditElementPage } from "./pages/EditElementPage";
 function App() {
   return (
     <HashRouter>
@@ -20,6 +20,7 @@ function App() {
           <Route path="/element/:id" element={<ElementPage />} />{" "}
           <Route path="/add" element={<AddElementPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/edit/:id" element={<EditElementPage />} />
         </Routes>
       </main>
       <Footer />
