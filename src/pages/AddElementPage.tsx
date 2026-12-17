@@ -189,6 +189,7 @@ export const AddElementPage = () => {
 
         <form
           onSubmit={handleSubmit}
+          noValidate
           style={{ display: "flex", flexDirection: "column", gap: "1.2rem" }}
         >
           {/* Название (рус.) */}

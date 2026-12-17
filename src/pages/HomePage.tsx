@@ -24,7 +24,7 @@ export const HomePage = () => {
       <section className="hero">
         <div className="container hero-grid">
           <div className="hero-text">
-            <span className="badge">MVP · Stage 3</span>
+            <span className="badge">Final · Stage 4</span>
             <h1>
               Единая база знаний
               <br />
