@@ -21,10 +21,12 @@ describe("elementsSlice", () => {
     expect(state.error).toBeNull();
   });
 
-  it("addElement добавляет новый элемент", () => {
-    const initialState = { items: [], status: "idle" as const, error: null };
-    const newState = elementsReducer(initialState, addElement(mockElement));
-
+  it("addElement.fulfilled добавляет новый элемент", () => {
+    const action = {
+      type: addElement.fulfilled.type,
+      payload: mockElement,
+    };
+    const newState = elementsReducer(undefined, action);
     expect(newState.items).toHaveLength(1);
     expect(newState.items[0].title).toBe("Либерти");
   });

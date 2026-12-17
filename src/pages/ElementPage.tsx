@@ -1,19 +1,36 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { useAppSelector } from "../store/hooks";
+import { useAppSelector, useAppDispatch } from "../store/hooks";
+import { fetchElementById, deleteElement } from "../store/elementsSlice";
 import { Button } from "../components/ui/Button";
 import { Gallery, type GalleryItem } from "../components/ui/Gallery";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+const BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/api$/, "") || "";
 export const ElementPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const { items, status } = useAppSelector((state) => state.elements);
   const [activeTab, setActiveTab] = useState<"flyer" | "base">("flyer");
-
-  // Находим элемент по ID
   const element = items.find((el) => el.id === id);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const handleDelete = async () => {
+    if (!element) return;
+    try {
+      await dispatch(deleteElement(element.id)).unwrap();
+      navigate("/");
+    } catch {
+      alert("Не удалось удалить элемент");
+    }
+  };
+  useEffect(() => {
+    if (id && !element) {
+      dispatch(fetchElementById(id));
+    }
+  }, [id, element, dispatch]);
 
   // Если данные ещё грузятся
-  if (status === "loading") {
+  if ((status === "loading" || status === "idle") && !element) {
     return (
       <div className="container section">
         <h2>Загрузка...</h2>
@@ -21,8 +38,7 @@ export const ElementPage = () => {
     );
   }
 
-  // Если элемент не найден
-  if (!element) {
+  if (status === "failed" || !element) {
     return (
       <div className="container section">
         <h2>Элемент не найден</h2>
@@ -33,26 +49,35 @@ export const ElementPage = () => {
       </div>
     );
   }
+
   // Собираем все медиа в один массив
   const mediaItems: GalleryItem[] = [];
 
-  // Сначала видео (если есть) — или можно фото первыми
-  if (element.videoUrl) {
+  if (element.videos && element.videos.length > 0) {
+    element.videos.forEach((video) => {
+      if (video.startsWith("/")) {
+        mediaItems.push({ type: "video", src: `${BASE_URL}${video}` });
+      } else {
+        mediaItems.push({ type: "video", src: video });
+      }
+    });
+  } else if (element.videoUrl) {
+    // fallback для старых элементов
     if (element.videoUrl.startsWith("/")) {
-      // Локальный файл из public
-      mediaItems.push({ type: "video", src: element.videoUrl });
+      mediaItems.push({ type: "video", src: `${BASE_URL}${element.videoUrl}` });
     } else {
-      // YouTube или внешняя ссылка
       mediaItems.push({ type: "iframe", src: element.videoUrl });
     }
   }
 
-  // 3. Фото
-  if (element.photos && element.photos.length > 0) {
+  // Фото
+  if (element.photos) {
     element.photos.forEach((photo) => {
-      mediaItems.push({ type: "image", src: photo });
+      const fullUrl = photo.startsWith("/") ? `${BASE_URL}${photo}` : photo;
+      mediaItems.push({ type: "image", src: fullUrl });
     });
   }
+
   return (
     <section className="section">
       <div className="container" style={{ maxWidth: "800px" }}>
@@ -131,10 +156,24 @@ export const ElementPage = () => {
           🛡️ <strong>Техника безопасности:</strong> {element.safety}
         </div>
 
-        {/* Кнопка действия */}
-        <Button onClick={() => navigate("/catalog")}>
-          Вернуться в каталог
-        </Button>
+        <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+          <Button onClick={() => navigate("/catalog")}>
+            Вернуться в каталог
+          </Button>
+          <Button variant="ghost" onClick={() => setConfirmOpen(true)}>
+            Удалить
+          </Button>
+          <ConfirmDialog
+            open={confirmOpen}
+            title="Удалить элемент?"
+            message={`Элемент «${element.title}» будет удалён без возможности восстановления.`}
+            onConfirm={() => {
+              setConfirmOpen(false);
+              handleDelete();
+            }}
+            onCancel={() => setConfirmOpen(false)}
+          />
+        </div>
       </div>
     </section>
   );

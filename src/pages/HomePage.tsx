@@ -2,8 +2,22 @@
 import { Link } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import heroImage from "../assets/арабеск.jpg";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useEffect } from "react";
+import { fetchElements } from "../store/elementsSlice";
+const BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/api$/, "") || "";
 
 export const HomePage = () => {
+  const dispatch = useAppDispatch();
+  const { items, status } = useAppSelector((state) => state.elements);
+
+  useEffect(() => {
+    if (status === "idle") {
+      dispatch(fetchElements());
+    }
+  }, [status, dispatch]);
+
+  const popular = items.slice(0, 3);
   return (
     <>
       {/* ===== Hero ===== */}
@@ -52,29 +66,72 @@ export const HomePage = () => {
           <p className="section-lead">
             Начните с самых востребованных стантов и пирамид.
           </p>
-          <div className="grid-3">
-            <Link to="/element/1" className="card-link">
-              <article className="card">
-                <span className="badge">Level 3</span>
-                <h3>Либерти</h3>
-                <p>Классический стант с одной ногой на бедре базы.</p>
-              </article>
-            </Link>
-            <Link to="/element/2" className="card-link">
-              <article className="card">
-                <span className="badge">Level 2</span>
-                <h3>Хэндс-блок</h3>
-                <p>Базовый элемент для начинающих флайеров.</p>
-              </article>
-            </Link>
-            <Link to="/element/4" className="card-link">
-              <article className="card">
-                <span className="badge">Level 4</span>
-                <h3>Купи</h3>
-                <p>Заброс флайера в верхнюю позицию.</p>
-              </article>
-            </Link>
-          </div>
+
+          {status === "loading" && <p>Загрузка элементов...</p>}
+
+          {status === "failed" && (
+            <p>Не удалось загрузить элементы. Попробуйте позже.</p>
+          )}
+
+          {status === "succeeded" && popular.length === 0 && (
+            <p>Пока нет элементов. Добавьте первый!</p>
+          )}
+
+          {popular.length > 0 && (
+            <div className="grid-3">
+              {popular.map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/element/${item.id}`}
+                  className="card-link"
+                >
+                  <article className="card">
+                    {item.mainPhoto && (
+                      <img
+                        src={
+                          item.mainPhoto?.startsWith("/")
+                            ? `${BASE_URL}${item.mainPhoto}`
+                            : item.mainPhoto
+                        }
+                        alt={item.title}
+                        style={{
+                          width: "100%",
+                          height: "160px",
+                          objectFit: "cover",
+                          borderRadius: "10px",
+                          marginBottom: "0.8rem",
+                        }}
+                      />
+                    )}
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "0.4rem",
+                        marginBottom: "0.5rem",
+                      }}
+                    >
+                      <span className="badge">Level {item.level}</span>
+                      <span
+                        className="badge badge-light"
+                        style={{ textTransform: "capitalize" }}
+                      >
+                        {item.category === "stunt"
+                          ? "Стант"
+                          : item.category === "pyramid"
+                            ? "Пирамида"
+                            : "Баскет"}
+                      </span>
+                    </div>
+                    <h3>{item.title}</h3>
+                    <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
+                      {item.englishTitle}
+                    </p>
+                  </article>
+                </Link>
+              ))}
+            </div>
+          )}
+
           <div style={{ marginTop: "2rem", textAlign: "center" }}>
             <Link to="/catalog">
               <Button variant="ghost">Смотреть все элементы →</Button>

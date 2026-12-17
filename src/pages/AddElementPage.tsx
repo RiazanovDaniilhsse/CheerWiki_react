@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { useAppDispatch } from "../store/hooks";
 import { addElement } from "../store/elementsSlice";
 import { Button } from "../components/ui/Button";
-import type { CheerElement, ElementCategory, ElementLevel } from "../types";
+import type { ElementCategory, ElementLevel } from "../types";
+const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 export const AddElementPage = () => {
   const dispatch = useAppDispatch();
@@ -17,13 +18,11 @@ export const AddElementPage = () => {
   const [descriptionFlyer, setDescriptionFlyer] = useState("");
   const [descriptionBase, setDescriptionBase] = useState("");
   const [safety, setSafety] = useState("");
-  const [videoUrl, setVideoUrl] = useState("");
 
   // Фото
   const [photos, setPhotos] = useState<string[]>([]);
   const [mainPhotoIndex, setMainPhotoIndex] = useState(0);
-  const [videoData, setVideoData] = useState<string>("");
-  const [videoFileName, setVideoFileName] = useState<string>("");
+  const [videos, setVideos] = useState<{ data: string; name: string }[]>([]);
   // Ошибки
   const [error, setError] = useState("");
 
@@ -52,88 +51,49 @@ export const AddElementPage = () => {
   };
 
   const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files;
+    if (!files) return;
 
-    // Ограничение размера — 20 МБ
-    if (file.size > 20 * 1024 * 1024) {
-      setError("Видео слишком большое. Максимум 20 МБ.");
+    if (videos.length + files.length > 3) {
+      setError("Можно загрузить не более 3 видео.");
       e.target.value = "";
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setVideoData(reader.result as string);
-      setVideoFileName(file.name);
-    };
-    reader.readAsDataURL(file);
+    Array.from(files).forEach((file) => {
+      if (file.size > 50 * 1024 * 1024) {
+        setError("Видео слишком большое. Максимум 50 МБ.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setVideos((prev) => [
+          ...prev,
+          { data: reader.result as string, name: file.name },
+        ]);
+      };
+      reader.readAsDataURL(file);
+    });
+
     e.target.value = "";
+  };
+  const removeVideo = (index: number) => {
+    setVideos((prev) => prev.filter((_, i) => i !== index));
   };
 
   // Преобразование ссылки YouTube в embed
-  const getEmbedUrl = (url: string) => {
-    if (!url) return "";
-    const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&]+)/);
-    if (ytMatch) return `https://www.youtube.com/embed/${ytMatch[1]}`;
-    return url;
+  const base64ToBlob = (base64: string): Blob => {
+    const [meta, data] = base64.split(",");
+    const mime = meta.match(/:(.*?);/)?.[1] || "application/octet-stream";
+    const binary = atob(data);
+    const array = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) array[i] = binary.charCodeAt(i);
+    return new Blob([array], { type: mime });
   };
-  {
-    /* Загрузка видео */
-  }
-  <div>
-    <label
-      style={{ display: "block", marginBottom: "0.3rem", fontWeight: 600 }}
-    >
-      Или загрузите видео с компьютера
-    </label>
-    <input
-      type="file"
-      accept="video/*"
-      onChange={handleVideoUpload}
-      style={{ display: "block" }}
-    />
-    {videoFileName && (
-      <p
-        style={{
-          fontSize: "0.85rem",
-          color: "var(--muted)",
-          marginTop: "0.4rem",
-        }}
-      >
-        Загружено: {videoFileName}{" "}
-        <button
-          type="button"
-          onClick={() => {
-            setVideoData("");
-            setVideoFileName("");
-          }}
-          style={{
-            background: "none",
-            border: "none",
-            color: "var(--primary)",
-            cursor: "pointer",
-            fontWeight: 600,
-            textDecoration: "underline",
-          }}
-        >
-          Удалить
-        </button>
-      </p>
-    )}
-    <p
-      style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: "0.3rem" }}
-    >
-      Максимум 20 МБ. Можно указать ссылку на YouTube <strong>или</strong>{" "}
-      загрузить файл.
-    </p>
-  </div>;
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    // Валидация текстовых полей
     if (
       !title.trim() ||
       !englishTitle.trim() ||
@@ -145,32 +105,63 @@ export const AddElementPage = () => {
       return;
     }
 
-    // Проверка, что загружено хотя бы одно фото
     if (photos.length === 0) {
       setError("Пожалуйста, загрузите хотя бы одно фото элемента.");
       return;
     }
 
-    const finalVideoUrl = videoUrl.trim()
-      ? getEmbedUrl(videoUrl.trim())
-      : undefined;
-    const newElement: CheerElement = {
-      id: Date.now().toString(),
-      title: title.trim(),
-      englishTitle: englishTitle.trim(),
-      level,
-      category,
-      descriptionFlyer: descriptionFlyer.trim(),
-      descriptionBase: descriptionBase.trim(),
-      safety: safety.trim(),
-      videoUrl: finalVideoUrl,
-      videoData: videoData || undefined,
-      photos,
-      mainPhoto: photos[mainPhotoIndex] || photos[0],
-    };
+    if (videos.length === 0) {
+      setError("Пожалуйста, загрузите хотя бы одно видео элемента.");
+      return;
+    }
+    try {
+      // Загружаем файлы на сервер
+      const formData = new FormData();
+      photos.forEach((photo, index) => {
+        // photo — base64-строка, преобразуем обратно в Blob
+        const blob = base64ToBlob(photo);
+        formData.append("files", blob, `photo-${index}.jpg`);
+      });
 
-    dispatch(addElement(newElement));
-    navigate("/catalog");
+      videos.forEach((video, index) => {
+        const videoBlob = base64ToBlob(video.data);
+        formData.append("files", videoBlob, `video-${index}.mp4`);
+      });
+
+      const uploadRes = await fetch(`${API_URL}/elements/upload`, {
+        method: "POST",
+        body: formData,
+      });
+      if (!uploadRes.ok) throw new Error("Ошибка загрузки файлов");
+      const { urls } = await uploadRes.json();
+      const BASE_URL = API_URL.replace(/\/api$/, "");
+
+      const photoUrls = urls
+        .filter((u: string) => !u.includes(".mp4"))
+        .map((u: string) => `${BASE_URL}${u}`);
+
+      const videoUrls = urls
+        .filter((u: string) => u.includes(".mp4"))
+        .map((u: string) => `${BASE_URL}${u}`);
+      const newElement = {
+        title: title.trim(),
+        englishTitle: englishTitle.trim(),
+        level,
+        category,
+        descriptionFlyer: descriptionFlyer.trim(),
+        descriptionBase: descriptionBase.trim(),
+        safety: safety.trim(),
+        videoUrl: videoUrls[0] || undefined,
+        videos: videoUrls,
+        photos: photoUrls,
+        mainPhoto: photoUrls[mainPhotoIndex] || photoUrls[0],
+      };
+
+      await dispatch(addElement(newElement)).unwrap();
+      navigate("/catalog");
+    } catch (err: any) {
+      setError(err.message || "Ошибка при сохранении элемента");
+    }
   };
 
   return (
@@ -491,42 +482,6 @@ export const AddElementPage = () => {
               </>
             )}
           </div>
-
-          {/* Ссылка на видео */}
-          <div>
-            <label
-              htmlFor="videoUrl"
-              style={{
-                display: "block",
-                marginBottom: "0.3rem",
-                fontWeight: 600,
-              }}
-            >
-              Ссылка на видео (YouTube)
-            </label>
-            <input
-              id="videoUrl"
-              type="url"
-              value={videoUrl}
-              onChange={(e) => setVideoUrl(e.target.value)}
-              placeholder="https://www.youtube.com/watch?v=..."
-              style={{
-                width: "100%",
-                padding: "0.7rem",
-                borderRadius: "8px",
-                border: "1px solid var(--line)",
-              }}
-            />
-            <p
-              style={{
-                fontSize: "0.8rem",
-                color: "var(--muted)",
-                marginTop: "0.3rem",
-              }}
-            >
-              Оставьте пустым, если видео нет.
-            </p>
-          </div>
           {/* Загрузка видео */}
           <div>
             <label
@@ -536,41 +491,40 @@ export const AddElementPage = () => {
                 fontWeight: 600,
               }}
             >
-              Или загрузите видео с компьютера
+              Видео элемента * (до 3 штук)
             </label>
             <input
               type="file"
               accept="video/*"
+              multiple
               onChange={handleVideoUpload}
               style={{ display: "block" }}
             />
-            {videoFileName && (
-              <p
-                style={{
-                  fontSize: "0.85rem",
-                  color: "var(--muted)",
-                  marginTop: "0.4rem",
-                }}
-              >
-                Загружено: {videoFileName}{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVideoData("");
-                    setVideoFileName("");
-                  }}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "var(--primary)",
-                    cursor: "pointer",
-                    fontWeight: 600,
-                    textDecoration: "underline",
-                  }}
-                >
-                  Удалить
-                </button>
-              </p>
+            {videos.length > 0 && (
+              <ul style={{ marginTop: "0.5rem", paddingLeft: "1.2rem" }}>
+                {videos.map((video, index) => (
+                  <li
+                    key={index}
+                    style={{ fontSize: "0.85rem", color: "var(--muted)" }}
+                  >
+                    {video.name}{" "}
+                    <button
+                      type="button"
+                      onClick={() => removeVideo(index)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "var(--primary)",
+                        cursor: "pointer",
+                        fontWeight: 600,
+                        textDecoration: "underline",
+                      }}
+                    >
+                      Удалить
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
             <p
               style={{
@@ -579,8 +533,7 @@ export const AddElementPage = () => {
                 marginTop: "0.3rem",
               }}
             >
-              Максимум 20 МБ. Можно указать ссылку на YouTube{" "}
-              <strong>или</strong> загрузить файл.
+              Максимум 3 видео по 20 МБ.
             </p>
           </div>
           {/* Кнопки */}

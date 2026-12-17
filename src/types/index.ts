@@ -10,8 +10,8 @@ export interface CheerElement {
   descriptionFlyer: string;
   descriptionBase: string;
   safety: string;
-  videoUrl?: string; // Ссылка на YouTube
-  videoData?: string;
+  videoUrl?: string;
+  videos?: string[];
   photos?: string[];
   mainPhoto?: string;
 }
